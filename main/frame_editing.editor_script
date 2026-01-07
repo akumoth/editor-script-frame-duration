@@ -1,0 +1,134 @@
+local M = {}
+
+function M.get_commands()
+    return {
+        {
+            label = "Change Frame Durations",
+            locations = {"Assets"},
+            query = {
+                selection = {type = "resource", cardinality = "one"}
+            },
+            active = function (opts)
+                if editor.can_get(opts.selection, "path") then
+                    local atlas = editor.get(opts.selection, "path")
+                    if string.find(atlas, ".atlas") then
+                        return true
+                    end
+                end
+                
+                return false
+            end,
+            run = function (opts)
+                local all_images = {}
+                local atlas = editor.get(opts.selection, "path")
+                -- first, collect all "bare" images
+                local animation_nodes = editor.get(atlas, "animations")
+
+                
+                for i = 1, #animation_nodes do
+                    all_images[editor.get(animation_nodes[i], "id")] = {
+                        node = animation_nodes[i], images = {}, 
+                        playback = editor.get(animation_nodes[i], "playback"), 
+                        fps = editor.get(animation_nodes[i], "fps"),
+                        flip_h = editor.get(animation_nodes[i], "flip_horizontal"),
+                        flip_v = editor.get(animation_nodes[i], "flip_vertical"),
+                    }
+                end
+
+                for k in pairs(all_images) do
+                    local animation_image_nodes = editor.get(all_images[k].node, "images")
+                    all_images[k].images = {}
+                    for j = 1, #animation_image_nodes do
+                        local cur_image = editor.get(animation_image_nodes[j], "image")
+                        local updated = false
+                        if #all_images[k].images > 0 then
+                            if all_images[k].images[#all_images[k].images].image then
+                                if all_images[k].images[#all_images[k].images].image == cur_image then
+                                    all_images[k].images[#all_images[k].images].dur = all_images[k].images[#all_images[k].images].dur + 1
+                                    updated = true
+                                end 
+                            end
+                        end
+                        if not updated then 
+                            all_images[k].images[#all_images[k].images + 1] = {
+                                image = cur_image,
+                                dur = 1
+                            }
+                        end
+                    end
+                end
+ 
+                local sel_anim
+                
+                local anim_buttons = {}
+                for k in pairs(all_images) do
+                    if not sel_anim then sel_anim = k end
+                    table.insert(anim_buttons, k)
+                end
+
+                local anim_dialog = editor.ui.show_dialog(editor.ui.dialog({
+                    title = "Select an animation",
+                    content = editor.ui.vertical({
+                        padding = editor.ui.PADDING.LARGE,
+                        children = {
+                            editor.ui.select_box({
+                                value = anim_buttons[1],
+                                on_value_changed = function (value) sel_anim = value end,
+                                options = anim_buttons
+                            })
+                        }
+                })}))
+
+                local frame_settings = {}
+                for i = 1, #all_images[sel_anim].images do
+                    table.insert(frame_settings, {
+                        editor.ui.label({
+                            text = all_images[sel_anim].images[i].image,
+                            alignment = editor.ui.ALIGNMENT.RIGHT
+                        }),
+                        editor.ui.integer_field({
+                            value = all_images[sel_anim].images[i].dur,
+                            on_value_changed = function (value) 
+                                all_images[sel_anim].images[i].dur = value
+                            end,
+                            tooltip = "Duration"
+                        })
+                    })    
+                end
+                
+                local frame_dialog = editor.ui.show_dialog(editor.ui.dialog({
+                    title = "Change frame durations",
+                    content = editor.ui.grid({
+                        padding  = editor.ui.PADDING.LARGE,
+                        children = frame_settings
+                    })
+                }))
+
+                local editor_tx_transactions = {editor.tx.clear(atlas, "animations")}
+
+                for k in pairs(all_images) do
+                    local frame_tbl = {}
+                    for i = 1, #all_images[k].images do
+                        for t = 1, all_images[k].images[i].dur do
+                            table.insert(frame_tbl, {image = all_images[k].images[i].image})
+                        end
+                    end
+                    
+                    local anim_tbl = {
+                        id = k,
+                        playback = all_images[k].playback,
+                        images = frame_tbl,
+                        fps = all_images[k].fps,
+                        flip_horizontal = all_images[k].flip_h,
+                        flip_vertical = all_images[k].flip_v 
+                    }
+                    table.insert(editor_tx_transactions, editor.tx.add(atlas, "animations", anim_tbl))
+                end
+                
+                editor.transact(editor_tx_transactions)
+            end
+        }
+    }
+end
+
+return M

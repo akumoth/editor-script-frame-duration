@@ -1,0 +1,22 @@
+{
+  :workflow {
+    :recent-files [
+      [
+        "/game.project"
+        :cljfx-form-view
+      ]
+      [
+        "/main/frame_editing.editor_script"
+        :code
+      ]
+      [
+        "/README.md"
+        :html
+      ]
+      [
+        "/README.md"
+        :code
+      ]
+    ]
+  }
+}
